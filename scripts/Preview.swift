@@ -32,16 +32,11 @@ The first test run failed because the test reused a module-level cache between c
 """
 
 private let lesson1 = """
-**What changed.** `fetchUser` now caches the *promise*, not the resolved user. That one choice is what makes it safe for concurrent callers.
+```twin-diagram
+{"title":"Two callers, one request","normal":{"label":"Normal flow","steps":[{"title":"A calls fetchUser(42)","detail":"The cache is empty, so A starts GET /users/42."},{"title":"Store the promise","detail":"The in-flight promise is cached before it resolves."},{"title":"B calls fetchUser(42)","detail":"B finds the cached promise and waits on the same request."},{"title":"One response","detail":"Both callers receive the result from a single request."}],"result":"Concurrent calls share one in-flight request."},"whatIf":{"label":"What if it fails?","steps":[{"title":"Request rejects","detail":"The shared promise rejects, so both callers receive the error."},{"title":"Evict the promise","detail":"The catch handler removes the failed promise from the cache."},{"title":"Try again later","detail":"A later caller sees a cache miss and can start a fresh request."}],"result":"Failure is shared once, but not cached forever."}}
+```
 
-| Option | Concurrent calls | Failed requests |
-|---|---|---|
-| Cache the value | Both miss and both fetch | Nothing cached |
-| Cache the promise (chosen) | Share one fetch | Must evict on reject |
-
-**Tradeoff.** There's no expiry or size limit, so a long-running process keeps every user it has ever seen. That's fine for a CLI, risky for a server.
-
-**What if…** two calls arrive, and the first request fails? Look at the `.catch` in `src/users.ts` and predict what the *second* caller receives.
+`fetchUser` caches a promise, not just the resolved user. There's no expiry or size limit; what would happen if this ran in a long-lived server?
 """
 
 private let answer2 = """

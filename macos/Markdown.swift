@@ -7,8 +7,42 @@ enum Block {
     case list([(level: Int, marker: String, text: String)])
     case quote(String)
     case code(String, String)
+    case diagram(LessonDiagram)
     case table([[String]])
     case rule
+}
+
+struct DiagramStep: Decodable, Identifiable {
+    let title: String
+    let detail: String
+    var id: String { title }
+}
+
+struct DiagramScenario: Decodable {
+    let label: String
+    let steps: [DiagramStep]
+    let result: String
+
+    var isValid: Bool {
+        (2...5).contains(steps.count) &&
+            (1...48).contains(label.count) &&
+            (1...240).contains(result.count) &&
+            steps.allSatisfy { (1...60).contains($0.title.count) && (1...240).contains($0.detail.count) }
+    }
+}
+
+struct LessonDiagram: Decodable {
+    let title: String
+    let normal: DiagramScenario
+    let whatIf: DiagramScenario
+
+    static func parse(_ json: String) -> LessonDiagram? {
+        guard json.utf8.count <= 12_000,
+              let diagram = try? JSONDecoder().decode(LessonDiagram.self, from: Data(json.utf8)),
+              (1...80).contains(diagram.title.count),
+              diagram.normal.isValid, diagram.whatIf.isValid else { return nil }
+        return diagram
+    }
 }
 
 enum Markdown {
@@ -37,7 +71,15 @@ enum Markdown {
         for raw in text.components(separatedBy: "\n") {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if code != nil {
-                if line.hasPrefix("```") { blocks.append(.code(language, code!.joined(separator: "\n"))); code = nil }
+                if line.hasPrefix("```") {
+                    let contents = code!.joined(separator: "\n")
+                    if language == "twin-diagram", let diagram = LessonDiagram.parse(contents) {
+                        blocks.append(.diagram(diagram))
+                    } else {
+                        blocks.append(.code(language, contents))
+                    }
+                    code = nil
+                }
                 else { code!.append(raw) }
                 continue
             }
@@ -142,11 +184,96 @@ struct MarkdownView: View {
                 .overlay(alignment: .leading) { Capsule().fill(.quaternary).frame(width: 3) }
         case .code(let language, let code):
             CodeBlock(language: language, code: code)
+        case .diagram(let diagram):
+            DiagramView(diagram: diagram)
         case .table(let rows):
             TableBlock(rows: rows)
         case .rule:
             Divider()
         }
+    }
+}
+
+struct DiagramView: View {
+    let diagram: LessonDiagram
+    @State private var showingWhatIf = false
+    @State private var selectedStep = 0
+
+    private var scenario: DiagramScenario { showingWhatIf ? diagram.whatIf : diagram.normal }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 7) {
+                Image(systemName: "point.3.connected.trianglepath.dotted").foregroundStyle(.teal)
+                Text(diagram.title).font(.subheadline.weight(.semibold))
+                Spacer(minLength: 0)
+            }
+            Picker("Flow scenario", selection: $showingWhatIf) {
+                Text(diagram.normal.label).tag(false)
+                Text(diagram.whatIf.label).tag(true)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .onChange(of: showingWhatIf) { _, _ in selectedStep = 0 }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .center, spacing: 7) {
+                    ForEach(Array(scenario.steps.enumerated()), id: \.offset) { index, step in
+                        DiagramStepButton(step: step, index: index, selectedStep: $selectedStep)
+                        if index < scenario.steps.count - 1 {
+                            Image(systemName: "arrow.right")
+                                .font(.caption2.weight(.bold)).foregroundStyle(.teal.opacity(0.7))
+                                .accessibilityHidden(true)
+                        }
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+
+            Text(scenario.steps[min(selectedStep, scenario.steps.count - 1)].detail)
+                .font(.callout).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.04)))
+
+            Label(scenario.result, systemImage: showingWhatIf ? "arrow.uturn.backward.circle" : "checkmark.circle")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(11)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.teal.opacity(0.035)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.teal.opacity(0.16)))
+    }
+
+}
+
+private struct DiagramStepButton: View {
+    let step: DiagramStep
+    let index: Int
+    @Binding var selectedStep: Int
+
+    private var selected: Bool { selectedStep == index }
+    private var fill: Color { Color.teal.opacity(selected ? 0.13 : 0.055) }
+    private var border: Color { Color.teal.opacity(selected ? 0.48 : 0.16) }
+
+    var body: some View {
+        Button { selectedStep = index } label: {
+            VStack(alignment: .leading, spacing: 7) {
+                Text("STEP \(index + 1)").font(.caption2.bold()).foregroundStyle(.teal)
+                Text(step.title).font(.caption.weight(.semibold))
+                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(9)
+            .frame(width: 132, alignment: .topLeading)
+            .frame(minHeight: 76, alignment: .topLeading)
+            .background(fill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .overlay { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(border) }
+            .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Step \(index + 1): \(step.title)")
+        .accessibilityHint(step.detail)
     }
 }
 

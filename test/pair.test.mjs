@@ -35,6 +35,8 @@ test("slow lessons and private follow-ups never block or enter the coding sessio
   await pair.learnTail;
   const learn = calls.filter(([l]) => l === "learn").map(([, p]) => p);
   assert.match(learn[0], /updated demo\.js/);
+  assert.match(learn[0], /twin-diagram/);
+  assert.match(learn[0], /whatIf/);
   assert.match(learn[1], /PRIVATE-CANARY/);
   assert.match(learn[2], /Teach code turn 2/);
   assert.doesNotMatch(JSON.stringify(pair.evidence(1)), /PRIVATE-CANARY|lesson content/);
