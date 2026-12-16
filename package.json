@@ -1,0 +1,17 @@
+{
+  "name": "twindesk",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "description": "A native macOS coding session with a one-way learning twin.",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "build": "bash scripts/build.sh"
+  },
+  "dependencies": {
+    "@microsoft/copilot-sdk": "2.0.10-preview.2"
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  }
+}
